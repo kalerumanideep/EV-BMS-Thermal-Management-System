@@ -1,0 +1,121 @@
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// DS18B20
+#define ONE_WIRE_BUS A2
+OneWire oneWire(ONE_WIRE_BUS);
+DallasTemperature sensors(&oneWire);
+
+// LCD
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// Pins
+int voltagePin = A0;
+int currentPin = A1;
+int relay1 = 8; // Voltage control
+int relay2 = 9; // Temperature control
+
+// Calibration
+float voltage = 0;
+float current = 0;
+float temperature = 0;
+
+// Thresholds
+float lowVoltage = 5;
+float fullVoltage = 8;
+float highTemp = 35.0;
+float lowTemp = 30.0;
+
+void setup() {
+  Serial.begin(9600);
+
+  sensors.begin();
+  lcd.init();
+  lcd.backlight();
+
+  pinMode(relay1, OUTPUT);
+  pinMode(relay2, OUTPUT);
+
+  digitalWrite(relay1, HIGH);
+  digitalWrite(relay2, HIGH);
+
+  lcd.setCursor(0,0);
+  lcd.print("System Starting");
+  delay(2000);
+  lcd.clear();
+}
+
+void loop() {
+
+  // ===== READ TEMPERATURE =====
+  sensors.requestTemperatures();
+  temperature = sensors.getTempCByIndex(0);
+
+  // ===== READ VOLTAGE =====
+  int rawVolt = analogRead(voltagePin);
+  voltage = rawVolt * (5.0 / 1023.0) * 5.1; // adjust factor
+
+  // ===== READ CURRENT =====
+  int rawCurrent = analogRead(currentPin);
+  float voltageACS = rawCurrent * (5.0 / 1023.0);
+  current = (voltageACS - 2.5) / 0.066; // for ACS712-30A
+
+  // ===== RELAY CONTROL =====
+
+  // Voltage control
+  if (voltage <= lowVoltage) {
+    digitalWrite(relay1, LOW); // Charging ON
+    lcd.setCursor(13, 0);
+    lcd.print("BTL");
+  }
+  else if (voltage >= fullVoltage) {
+    digitalWrite(relay1, HIGH); // Charging OFF
+    lcd.setCursor(13, 0);
+    lcd.print("BTH");
+  }
+  else
+  {
+     lcd.setCursor(13, 0);
+    lcd.print("...");
+  }
+
+  // Temperature control
+  if (temperature >= highTemp) {
+    digitalWrite(relay2, LOW);
+    lcd.setCursor(13, 1);
+    lcd.print("TMH");
+  }
+  else if (temperature <= lowTemp) {
+    digitalWrite(relay2, HIGH);
+    lcd.setCursor(13, 1);
+    lcd.print("TML");
+  }
+  else
+  {
+   lcd.setCursor(13, 1);
+  lcd.print("...");  
+  }
+
+  // ===== DISPLAY =====
+  lcd.setCursor(0, 0);
+  lcd.print("V:");
+  lcd.print(voltage,1);
+  lcd.print(" I:");
+  lcd.print(current,1);
+
+  lcd.setCursor(0, 1);
+  lcd.print("T:");
+  lcd.print(temperature,1);
+
+  // Serial Monitor
+  Serial.print("Voltage: ");
+  Serial.print(voltage);
+  Serial.print("  Current: ");
+  Serial.print(current);
+  Serial.print("  Temp: ");
+  Serial.println(temperature);
+
+  delay(1000);
+}
